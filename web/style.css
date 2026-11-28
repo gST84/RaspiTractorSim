@@ -226,6 +226,30 @@ details ul { margin: 4px 0 0; padding-left: 18px; max-height: 160px; overflow: a
 .toast.err { background: var(--err); }
 .toast.out { opacity: 0; }
 
+/* ---------- 3D tractor (web/tractor3d.js) */
+.t3d.folded h3 { margin-bottom: 0; }
+.t3d-view { position: relative; height: clamp(250px, 34vw, 420px); border-radius: 6px; overflow: hidden; background: #e6ebe5; }
+.t3d.night .t3d-view { background: #090b0f; }
+.t3d-view canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.t3d-view canvas:active { cursor: grabbing; }
+.t3d-view canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--sel); }
+.t3d-hud { position: absolute; left: 8px; top: 8px; display: grid; gap: 1px; padding: 6px 9px; border-radius: 6px; pointer-events: none;
+  background: rgb(255 255 255 / .74); color: #1c221d; font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.t3d-hud span { display: inline-block; min-width: 72px; color: #5d665e; }
+.t3d-hud b { font-weight: 600; }
+.t3d.night .t3d-hud { background: rgb(12 15 20 / .66); color: #e4e8e3; }
+.t3d.night .t3d-hud span { color: #9aa49a; }
+.t3d-stop { margin-bottom: 3px; padding: 1px 6px; border-radius: 4px; background: #c62828; color: #fff; font-weight: 700; text-align: center; }
+.t3d-tools { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.t3d-tools button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid rgb(0 0 0 / .12); border-radius: 6px;
+  background: rgb(255 255 255 / .8); color: #1c221d; cursor: pointer; }
+.t3d-tools button:hover { background: #fff; }
+.t3d.night .t3d-tools button { background: rgb(28 33 40 / .8); border-color: rgb(255 255 255 / .12); color: #e4e8e3; }
+.t3d-help { position: absolute; left: 10px; bottom: 7px; right: 50px; font-size: 11.5px; color: #5d665e; pointer-events: none; transition: opacity .6s; }
+.t3d.night .t3d-help { color: #8e978d; }
+.t3d-help.gone { opacity: 0; }
+.t3d-msg { margin: 0; padding: 30px 10px; text-align: center; }
+
 @media (max-width: 960px) {
   .brand { font-size: 0; gap: 0; }
   #busstat { display: none; }
@@ -246,6 +270,10 @@ details ul { margin: 4px 0 0; padding-left: 18px; max-height: 160px; overflow: a
   .row .lbl { flex-basis: 110px; }
   .row + .hint, .ctl .hint { padding-left: 0; }
   .tiles { grid-template-columns: repeat(2, 1fr); }
+  .t3d-view { height: 280px; }
+  .t3d-hud { font-size: 11px; padding: 4px 7px; }
+  .t3d-hud span { min-width: 62px; }
+  .t3d-hud .minor { display: none; }
 }
 
 /* ---------- Variabelen (CAN browser) */

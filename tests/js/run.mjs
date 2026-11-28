@@ -21,6 +21,7 @@ await import('./test_tc.mjs');
 await import('./test_tcmap.mjs');
 await import('./test_simbus.mjs');
 await import('./test_clock.mjs');
+await import('./test_tractor3d.mjs');
 
 const s = summary();
 out(s.fails ? `\n${s.fails} van ${s.count} tests mislukt` : `\nAlle ${s.count} JS-tests geslaagd`);

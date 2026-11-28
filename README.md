@@ -25,7 +25,7 @@ de instellingen blijven in de browser bewaard. Zelf bouwen: `python3 tools/build
 
 | Pagina | Wat |
 |---|---|
-| **Tractor** | Alle gesimuleerde waarden als schuifregelaar, knop of keuzelijst; live tegels; scenario's (stilstand, transport, veldwerk, kopakker); tabel van verzonden berichten (aan/uit, interval, laatste data, "Zend"); wat werktuigen naar de tractor sturen. |
+| **Tractor** | Een 3D-tractor die live toont wat de simulator doet (verlichting, hef, stuurhoek, wielen, aftakassen, koers; draaien en zoomen met muis of vinger); alle gesimuleerde waarden als schuifregelaar, knop of keuzelijst; live tegels; scenario's (stilstand, transport, veldwerk, kopakker); tabel van verzonden berichten (aan/uit, interval, laatste data, "Zend"); wat werktuigen naar de tractor sturen. |
 | **Virtuele terminal** | Het scherm van de VT: werksetknoppen links, actief data- of alarmmasker, softkeys rechts (met paginering als er meer zijn dan fysieke toetsen). Klik/tik op softkeys, knoppen en invoervelden; berichtenlog; pool downloaden als `.iop`; een `.iop` openen zonder werktuig (bv. uit PLC-VT-Designer). |
 | **Taakcontroller** | De task controller: aangemelde werktuigen met hun beschrijving (DDOP) en procesdata, taak starten/stoppen, sectiebesturing, taakkaart, perceel en automatisch rijden, een kaart met dekking en dosiszones. Zie [Task controller](#task-controller). |
 | **Bus** | Busbelasting en foutframes, alle knooppunten met gedecodeerde NAME, live CAN-log met filter, CSV-export, een frame of request zelf versturen. |
@@ -314,6 +314,7 @@ Change Attribute volgt de veldvolgorde van de objecten (niet tegen de norm gecon
 | `tractorsim/app.py`, `web.py` | samenhang, configuratie, HTTP + WebSocket |
 | `web/` | de webinterface; `web/vt/render.js` is afgeleid van `src/render.js` van PLC-VT-Designer |
 | `tools/fake_implement.py`, `tools/demo_pool.py`, `tools/demo_tc.py` | testwerktuig, zijn object pool en zijn TC-client (spuit) |
+| `web/tractor3d.js` | de 3D-tractor op de pagina Tractor (WebGL, zonder bibliotheek) |
 | `web/tcpage.js`, `web/tc/map.js` | pagina Taakcontroller en de kaart |
 | `web/variables.js`, `web/can/` | pagina Variabelen: frames, transport (TP/ETP/fast packet), signalen, ingebouwde database, DBC, DDOP/DDI, model |
 | `web/can/sources/` | bronnen: server, WebUSB-drivers (`usb.js`), slcan (`slcan.js`), logbestanden (`logfile.js`) |

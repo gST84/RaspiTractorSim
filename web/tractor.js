@@ -1,20 +1,25 @@
 // Tractor page: every simulated value as a control, live tiles, the messages that are sent and
 // what implements send to the tractor.
 import { h, $, fmt, hex, parseNum, send, on, throttle, pgnName } from './util.js';
+import { createTractor3D } from './tractor3d.js';
 
 const ORDER = ['Motor', 'Rijden', 'Achterhef', 'Aftakas achter', 'Fronthef', 'Aftakas voor', 'Hydrauliek', 'Verlichting', 'GNSS', 'Systeem', "Werktuigcommando's"];
 let P = [], V = {}, live = {}, presets = [];
 const controls = new Map(); // key → update(value)
-let root;
+let root, view3d;
 
 export function mount(el) {
   root = el;
-  on('hello', (m) => { P = m.params; V = { ...m.values }; live = m.live; presets = m.presets; render(); });
-  on('values', (m) => { Object.assign(V, m.values); for (const k of Object.keys(m.values)) update(k); if ('valves.count' in m.values) renderValves(); tiles(); });
-  on('live', (m) => { live = m.live; V['engine.hours'] = m.hours; tiles(); });
+  view3d = createTractor3D();
+  on('hello', (m) => { P = m.params; V = { ...m.values }; live = m.live; presets = m.presets; render(); view3d.reset(V, live); });
+  on('values', (m) => { Object.assign(V, m.values); for (const k of Object.keys(m.values)) update(k); if ('valves.count' in m.values) renderValves(); tiles(); view3d.update(V); });
+  on('live', (m) => { live = m.live; V['engine.hours'] = m.hours; tiles(); view3d.update(V, live); });
   on('messages', (m) => renderMessages(m.rows));
   on('rx', (m) => renderRx(m.rows));
 }
+
+export const show = () => view3d?.setActive(true);
+export const hide = () => view3d?.setActive(false);
 
 const setValue = throttle((key, value) => send({ t: 'set', key, value }), 60);
 
@@ -22,6 +27,7 @@ function commit(key, value) {
   V[key] = value;
   setValue(key, value);
   tiles();
+  view3d.update(V);
 }
 
 function update(key) {
@@ -96,7 +102,7 @@ function render() {
     h('button', { class: 'btn ghost', onclick: () => send({ t: 'resetDist' }) }, 'Afstand op nul'),
     h('button', { class: 'btn ghost', onclick: () => send({ t: 'resetPos' }) }, 'Positie terug naar start'));
   root.append(bar, h('div', { class: 'tiles', id: 'tiles' }));
-  const grid = h('div', { class: 'grid' });
+  const grid = h('div', { class: 'grid' }, view3d.el);
   const groups = {};
   for (const p of P) (groups[p.group] ||= []).push(p);
   for (const g of ORDER) {

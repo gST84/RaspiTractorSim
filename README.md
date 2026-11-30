@@ -28,7 +28,7 @@ de instellingen blijven in de browser bewaard. Zelf bouwen: `python3 tools/build
 | **Tractor** | Een 3D-tractor die live toont wat de simulator doet (verlichting, hef, stuurhoek, wielen, aftakassen, koers; draaien en zoomen met muis of vinger); alle gesimuleerde waarden als schuifregelaar, knop of keuzelijst; live tegels; scenario's (stilstand, transport, veldwerk, kopakker); tabel van verzonden berichten (aan/uit, interval, laatste data, "Zend"); wat werktuigen naar de tractor sturen. |
 | **Virtuele terminal** | Het scherm van de VT: werksetknoppen links, actief data- of alarmmasker, softkeys rechts (met paginering als er meer zijn dan fysieke toetsen). Klik/tik op softkeys, knoppen en invoervelden; berichtenlog; pool downloaden als `.iop`; een `.iop` openen zonder werktuig (bv. uit PLC-VT-Designer). |
 | **Taakcontroller** | De task controller: aangemelde werktuigen met hun beschrijving (DDOP) en procesdata, taak starten/stoppen, sectiebesturing, taakkaart, perceel en automatisch rijden, een kaart met dekking en dosiszones. Zie [Task controller](#task-controller). |
-| **Bus** | Busbelasting en foutframes, alle knooppunten met gedecodeerde NAME, live CAN-log met filter, CSV-export, een frame of request zelf versturen. |
+| **Bus** | Busbelasting en foutframes, alle knooppunten met gedecodeerde NAME, live CAN-log met filter, CSV-export, de bus opnemen op de Pi (zie [De bus opnemen](#de-bus-opnemen)), een frame of request zelf versturen. |
 | **Variabelen** | CAN-analyzer: de bus als boom van toestellen, berichten en signalen (zoals een OPC UA-client), attributen, volglijst met trend. Bron: de simulator, een USB- of seriële adapter rechtstreeks in de browser, of een logbestand. Zie [Variabelen](#variabelen-can-analyzer). |
 | **Instellingen** | Per ECU: aan/uit, adres, NAME. VT: versie, schermgrootte, softkeys, strenge poolcontrole. TC: versie, aantal booms, secties en kanalen. |
 
@@ -161,6 +161,24 @@ van de bus (Vehicle Position, of NMEA 2000 129025/129026).
 Enkel meekijken (pagina **Variabelen**)? Start dan met `--listen`: geen eigen ECU's en de simulator zendt niets,
 ook niet via "Zend" op de Bus-pagina. Wie het ook op de interface wil afdwingen: `ip link set can0 type can
 bitrate 250000 listen-only on`.
+
+## De bus opnemen
+
+Op de pagina **Bus** neemt **Start opname** alle frames op (ook 11-bit, ontvangen en verzonden) in een bestand op de
+simulator zelf, in `~/.tractorsim/canlogs/` (de map van `--data`). De opname loopt door zonder browser, dus ook urenlang
+op een Pi in de tractor.
+
+- **Formaat**: candump-log van can-utils (`candump -l -x`), één regel per frame met de richting (`R` ontvangen, `T`
+  verzonden): `(1700000000.123456) can0 18FEF1F0#0102030405060708 R`. Te openen op **Variabelen**, met `canplayer`,
+  python-can of SavvyCAN.
+- **Downloaden** als `.log` of omgezet naar Vector ASC (`.asc`, voor CANalyzer/CANoe en de meeste analysetools), ook
+  tijdens de opname (alles tot dan).
+- **Grootte**: na 100 MB gaat de opname verder in `…_2.log`, `…_3.log`. Bij minder dan 200 MB vrije schijfruimte stopt ze
+  vanzelf. Een volle bus (250 kbit/s) geeft ongeveer 300 MB per uur.
+- **Opnemen bij opstarten**: schakelaar op dezelfde kaart, of start met `--record` (of `TRACTORSIM_RECORD=1`). Na een
+  herstart van de Pi begint dan meteen een nieuwe opname.
+- Oude opnames wissen kan op de pagina (twee keer klikken). In de online versie is dit uitgeschakeld; neem daar op met
+  **Opnemen** op de pagina **Variabelen**.
 
 ## Variabelen (CAN-analyzer)
 
@@ -312,6 +330,7 @@ Change Attribute volgt de veldvolgorde van de objecten (niet tegen de norm gecon
 | `tractorsim/vt/server.py` | de virtuele terminal |
 | `tractorsim/tc/` | de task controller: `server.py` (protocol, taak, logboek), `ddop.py`, `section.py`, `field.py` (perceel, dekking, automatisch rijden), `prescription.py` (taakkaarten) |
 | `tractorsim/app.py`, `web.py` | samenhang, configuratie, HTTP + WebSocket |
+| `tractorsim/recorder.py` | de bus opnemen op schijf (candump-log) en omzetten naar Vector ASC |
 | `web/` | de webinterface; `web/vt/render.js` is afgeleid van `src/render.js` van PLC-VT-Designer |
 | `tools/fake_implement.py`, `tools/demo_pool.py`, `tools/demo_tc.py` | testwerktuig, zijn object pool en zijn TC-client (spuit) |
 | `web/tractor3d.js` | de 3D-tractor op de pagina Tractor (WebGL, zonder bibliotheek) |

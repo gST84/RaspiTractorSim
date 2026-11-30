@@ -30,14 +30,14 @@ function microchip(line) {
   return frame(t, id, data.slice(0, dlc), ext || id > 0x7ff, /tx/i.test(p[1]) ? 'tx' : 'rx');
 }
 
-const CANDUMP_L = /^\s*\((\d+(?:\.\d+)?)\)\s+\S+\s+([0-9a-f]{1,8})#(R|[0-9a-f]*)/i;
+const CANDUMP_L = /^\s*\((\d+(?:\.\d+)?)\)\s+\S+\s+([0-9a-f]{1,8})#(R|[0-9a-f]*)(?:\s+([RT])\b)?/i; // candump -l -x: R/T = direction
 const CANDUMP = /^\s*(?:\((\d+(?:\.\d+)?)\)\s+)?\S+\s+([0-9a-f]{3,8})\s+\[(\d)\]\s*((?:[0-9a-f]{2}\s*)*)/i;
 
 function candump(line, n) {
   let m = CANDUMP_L.exec(line);
   if (m) {
     const d = m[3] === 'R' || m[3] === 'r' ? [] : (m[3].match(/../g) || []).map((x) => parseInt(x, 16));
-    return frame(Number(m[1]), parseInt(m[2], 16), d.slice(0, 8), m[2].length > 3);
+    return frame(Number(m[1]), parseInt(m[2], 16), d.slice(0, 8), m[2].length > 3, /t/i.test(m[4] || '') ? 'tx' : 'rx');
   }
   m = CANDUMP.exec(line);
   if (m) {

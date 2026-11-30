@@ -382,6 +382,79 @@ class TestAnalyzer(unittest.TestCase):
                 open_bus("pythoncan:pcan:PCAN_USBBUS1")
 
 
+class TestRecorder(unittest.TestCase):
+    """Recording the bus to disk (page Bus, --record): candump log, ASC conversion, files, HTTP download."""
+
+    def test_recorder_file(self):
+        from tractorsim.recorder import Recorder, asc_lines
+        d = tempfile.mkdtemp()
+        r = Recorder(d, "can0", max_bytes=80)
+        name = r.start()
+        self.assertTrue(r.active and name.endswith(".log"))
+        r.write("rx", 0x18FEF1F0, bytes(range(8)), 1700000000.5, True)
+        r.write("tx", 0x123, b"\x01\x02", 1700000000.75, False)
+        self.assertIsNone(r.flush())
+        self.assertEqual(r.part, 2)  # past max_bytes: on in a next file
+        r.write("rx", 0x0CFE49F0, b"", 1700000001.0, True)
+        r.stop()
+        files = r.files()
+        self.assertEqual([f["name"] for f in files], [name[:-4] + "_2.log", name])
+        with open(os.path.join(d, name)) as fh:
+            lines = fh.read().splitlines()
+        self.assertEqual(lines, ["(1700000000.500000) can0 18FEF1F0#0001020304050607 R",
+                                 "(1700000000.750000) can0 123#0102 T"])
+        asc = list(asc_lines(lines))
+        self.assertTrue(asc[0].startswith("date "))
+        self.assertIn("   0.000000 1  18FEF1F0x       Rx   d 8 00 01 02 03 04 05 06 07\n", asc)
+        self.assertIn("   0.250000 1  123             Tx   d 2 01 02\n", asc)
+        self.assertEqual(asc[-1], "End TriggerBlock\n")
+        self.assertIsNone(r.path("../config.json"))
+        self.assertIsNone(r.path("x/../" + name))
+        self.assertTrue(r.delete(name))
+        self.assertEqual(len(r.files()), 1)
+        self.assertEqual(Recorder(d, "virtual:host:1").iface, "can0")
+
+    def test_app_recording(self):
+        from tractorsim.app import App
+        from tractorsim.canbus import MemoryBus
+
+        async def go():
+            d = tempfile.mkdtemp()
+            app = App("memory:rec", d, None, None, None, web=FakeWeb(), listen=True)
+            peer = MemoryBus("rec")
+            await app.start()
+            c = FakeClient()
+            app.on_client(c, {"t": "rec.start"})
+            st = app.bus_state()["rec"]
+            self.assertTrue(st["active"])
+            peer.send(make_id(6, 0xFEF1, 0x80), bytes(8))
+            app.bus._deliver(0x7FF, b"\xAA", ext=False)
+            await asyncio.sleep(0.7)
+            name = st["name"]
+            r = app.http_api("GET", f"canlogs/{name}", {}, b"")
+            text = b"".join(r[2]).decode()
+            self.assertIn(f"{make_id(6, 0xFEF1, 0x80):08X}#0000000000000000 R", text)
+            self.assertIn(" 7FF#AA R", text)
+            asc = b"".join(app.http_api("GET", f"canlogs/{name[:-4]}.asc", {}, b"")[2]).decode()
+            self.assertIn("7FF             Rx   d 1 AA", asc)
+            self.assertIsNone(app.http_api("GET", "canlogs/..%2Fconfig.json", {}, b""))
+            app.on_client(c, {"t": "rec.delete", "name": name})  # not while it records
+            self.assertEqual(c.got[-1]["t"], "toast")
+            app.on_client(c, {"t": "rec.stop"})
+            app.on_client(c, {"t": "rec.autostart", "on": True})
+            self.assertFalse(app.bus_state()["rec"]["active"])
+            app._save()
+            app.bus.close()
+            peer.close()
+            app2 = App("memory:rec2", d, None, None, None, web=FakeWeb(), listen=True)  # starts recording by itself
+            await app2.start()
+            self.assertTrue(app2.recorder.active)
+            app2.stop_recording()
+            self.assertEqual(len(app2.recorder.files()), 2)
+            app2.bus.close()
+        run(go())
+
+
 class FakeMcbaLink:
     """A Microchip CAN BUS Analyzer as McbaBus sees it: write(msg), read(timeout_ms), close()."""
 

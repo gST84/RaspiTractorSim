@@ -119,10 +119,25 @@ class WebServer:
 
     async def _respond(self, writer, status, ctype, data, extra=None, head=False):
         reason = {200: "OK", 404: "Not Found", 400: "Bad Request", 413: "Payload Too Large", 405: "Method Not Allowed"}.get(status, "OK")
-        hdr = [f"HTTP/1.1 {status} {reason}", f"Content-Type: {ctype}", f"Content-Length: {len(data)}", "Cache-Control: no-cache"]
+        stream = not isinstance(data, (bytes, bytearray))  # an iterator of byte chunks (a big recording): chunked
+        hdr = [f"HTTP/1.1 {status} {reason}", f"Content-Type: {ctype}",
+               "Transfer-Encoding: chunked" if stream else f"Content-Length: {len(data)}", "Cache-Control: no-cache"]
         hdr += [f"{k}: {v}" for k, v in (extra or {}).items()]
-        writer.write(("\r\n".join(hdr) + "\r\n\r\n").encode("latin-1") + (b"" if head else data))
+        writer.write(("\r\n".join(hdr) + "\r\n\r\n").encode("latin-1") + (b"" if head or stream else data))
         await writer.drain()
+        if stream:
+            try:
+                if not head:
+                    for chunk in data:
+                        if chunk:
+                            writer.write(b"%X\r\n%s\r\n" % (len(chunk), chunk))
+                            await writer.drain()
+                writer.write(b"0\r\n\r\n")
+                await writer.drain()
+            finally:
+                close = getattr(data, "close", None)
+                if close:
+                    close()
 
     async def _route(self, method, path, query, body):
         if path.startswith("/api/"):

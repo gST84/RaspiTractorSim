@@ -266,3 +266,7 @@ test('candump-regel schrijven en terug inlezen', () => {
   const r = parseLog(toCandump(f) + '\n');
   eq([r.frames[0].t, r.frames[0].id, Array.from(r.frames[0].data)], [1.5, 0x18fef100, [1, 2, 3]]);
 });
+test('candump-log met richting (opname van de simulator)', () => {
+  const r = parseLog('(1.000000) can0 18FEF1F0#0102 T\n(1.100000) can0 123#AA R\n(1.200000) can0 124#BB\n');
+  eq(r.frames.map((f) => [f.id, f.dir]), [[0x18fef1f0, 'tx'], [0x123, 'rx'], [0x124, 'rx']]);
+});

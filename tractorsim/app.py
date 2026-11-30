@@ -10,6 +10,7 @@ import time
 
 from . import j1939
 from .canbus import open_bus
+from .recorder import Recorder, asc_lines
 from .j1939 import ControlFunction, Network, name_decode, name_encode, name_text, split_id
 from .tc.prescription import MapError
 from .tc.server import BusPosition, TCServer
@@ -53,8 +54,10 @@ def cf_name(c):
 
 
 class App:
-    def __init__(self, bus_spec, data_dir, web_dir, host, port, bitrate=250000, web=None, listen=False, bus=None):
-        """`web` replaces the HTTP/WebSocket server (the browser demo passes its own link to the page).
+    def __init__(self, bus_spec, data_dir, web_dir, host, port, bitrate=250000, web=None, listen=False, bus=None,
+                 record=False):
+        """`record`: start a recording of the bus right away (--record), also when it is not switched on at start.
+        `web` replaces the HTTP/WebSocket server (the browser demo passes its own link to the page).
         `listen`: analyzer only (--listen): no control functions and nothing is ever sent on the bus.
         `bus`: a ready bus instead of opening `bus_spec` (the online version on the page's CAN adapter)."""
         self.bus_spec = bus_spec
@@ -93,10 +96,13 @@ class App:
         self.bus.listeners.append(lambda i, d, t: self._frame("rx", i, d, t))
         self.bus.tx_listeners.append(lambda i, d, t: self._frame("tx", i, d, t))
         self.bus.raw_listeners.append(self._raw)
+        self.recorder = Recorder(os.path.join(data_dir, "canlogs"), bus_spec)
+        self.bus.raw_listeners.append(self.recorder.write)
+        self.record_at_start = record or bool(self.cfg["record"].get("autostart"))
 
     # ------------------------------------------------------------ config
     def _load(self):
-        cfg = {"params": {}, "messages": {}, "cf": copy.deepcopy(CF_DEFAULTS), "tcOpts": {}}
+        cfg = {"params": {}, "messages": {}, "cf": copy.deepcopy(CF_DEFAULTS), "tcOpts": {}, "record": {"autostart": False}}
         try:
             with open(self.cfg_path) as fh:
                 saved = json.load(fh)
@@ -104,6 +110,8 @@ class App:
             cfg["messages"].update(saved.get("messages", {}))
             if isinstance(saved.get("tcOpts"), dict):
                 cfg["tcOpts"].update(saved["tcOpts"])
+            if isinstance(saved.get("record"), dict):
+                cfg["record"].update(saved["record"])
             for k, v in saved.get("cf", {}).items():
                 if k in cfg["cf"]:
                     cfg["cf"][k].update(v)
@@ -131,6 +139,8 @@ class App:
     # ------------------------------------------------------------ start / restart
     async def start(self):
         await self.bus.start()
+        if self.record_at_start:
+            self.start_recording()
         self.net.start()
         self._build()
         await self.web.start()
@@ -277,6 +287,22 @@ class App:
         if ext and (can_id >> 8) & 0x3FF00 == j1939.PGN_ADDRESS_CLAIMED:
             self.claims[can_id & 0xFF] = row
 
+    # ------------------------------------------------------------ recording on disk
+    def start_recording(self):
+        try:
+            name = self.recorder.start()
+        except OSError as e:
+            log.warning("opname starten mislukt: %s", e)
+            return None
+        log.info("CAN-opname gestart: %s", os.path.join(self.recorder.folder, name))
+        return name
+
+    def stop_recording(self, reason=""):
+        if self.recorder.active:
+            name = self.recorder.name
+            self.recorder.stop(reason)
+            log.info("CAN-opname gestopt: %s (%d frames)%s", name, self.recorder.frames, f": {reason}" if reason else "")
+
     def _frame(self, direction, can_id, data, t):
         row = (round(t, 4), direction, can_id, data.hex())
         self.frames.append(row)
@@ -320,7 +346,7 @@ class App:
                 nodes.append({"addr": cf.address, "name": f"{cf.name:016X}", "text": name_text(cf.name), "fn": name_decode(cf.name)["function"],
                               "frames": 0, "age": 0, "own": True})
         return {"t": "bus", "stats": self.bus.stats, "busName": self.bus.name, "nodes": nodes, "cfs": self.cf_state(),
-                "listen": self.listen}
+                "listen": self.listen, "rec": {**self.recorder.state(), "autostart": bool(self.cfg["record"].get("autostart"))}}
 
     def on_connect(self, client):
         client.send({"t": "hello", "params": PARAMS, "values": self.sim.p, "live": self.sim.live,
@@ -394,6 +420,12 @@ class App:
             w.broadcast({"t": "raw", "rows": self.raw_pending, "lost": self.raw_lost}, sub="raw")
             self.raw_pending = []
             self.raw_lost = 0
+        if n % 5 == 4 and self.recorder.active:
+            reason = self.recorder.flush()
+            if reason:
+                log.warning("CAN-opname gestopt: %s", reason)
+                w.broadcast({"t": "toast", "error": True, "text": f"Opname gestopt: {reason}"})
+                w.broadcast(self.bus_state())
         if n % 3 == 1 and self.frames_pending:
             w.broadcast({"t": "frames", "rows": self.frames_pending[-600:]}, sub="frames")
             self.frames_pending = []
@@ -450,6 +482,21 @@ class App:
             if m["name"] == "raw" and m.get("on"):  # the NAMEs first, then the recent history
                 rows = sorted(self.claims.values()) + [(t, d, i, h, 1) for t, d, i, h in self.frames]
                 client.send({"t": "raw", "rows": rows, "reset": True})
+        elif t == "rec.start":
+            if self.start_recording() is None:
+                client.send({"t": "toast", "error": True, "text": "Opname starten mislukt (zie het logboek)"})
+            self.web.broadcast(self.bus_state())
+        elif t == "rec.stop":
+            self.stop_recording()
+            self.web.broadcast(self.bus_state())
+        elif t == "rec.delete":
+            if not self.recorder.delete(str(m.get("name"))):
+                client.send({"t": "toast", "error": True, "text": "Deze opname kan niet gewist worden"})
+            self.web.broadcast(self.bus_state())
+        elif t == "rec.autostart":
+            self.cfg["record"]["autostart"] = bool(m.get("on"))
+            self.save_soon()
+            self.web.broadcast(self.bus_state())
         elif t in ("send", "request") and self.listen:
             client.send({"t": "toast", "error": True, "text": "Luistermodus (--listen): de simulator zendt niets"})
         elif t == "send":
@@ -543,6 +590,35 @@ class App:
         if path == "config":
             self.cfg["params"] = dict(self.sim.p)
             return 200, "application/json", json.dumps(self.cfg, indent=1).encode(), {"Content-Disposition": 'attachment; filename="tractorsim-config.json"'}
+        if path.startswith("canlogs/"):
+            name = path[8:]
+            asc = name.endswith(".asc")
+            p = self.recorder.path(name[:-4] + ".log" if asc else name)
+            if p is None:
+                return None
+            if self.recorder.active and os.path.basename(p) == self.recorder.name:
+                self.recorder.flush()  # everything so far, also during the recording
+            if asc:
+                def gen(p=p):
+                    with open(p, encoding="ascii", errors="replace") as fh:
+                        buf = []
+                        for line in asc_lines(fh):
+                            buf.append(line)
+                            if len(buf) >= 2000:
+                                yield "".join(buf).encode()
+                                buf = []
+                        if buf:
+                            yield "".join(buf).encode()
+                return 200, "text/plain; charset=utf-8", gen(), {"Content-Disposition": f'attachment; filename="{name}"'}
+
+            def chunks(p=p):
+                with open(p, "rb") as fh:
+                    while True:
+                        b = fh.read(256 * 1024)
+                        if not b:
+                            return
+                        yield b
+            return 200, "text/plain; charset=utf-8", chunks(), {"Content-Disposition": f'attachment; filename="{name}"'}
         if path == "frames.csv":
             rows = ["tijd;richting;id;pgn;bron;doel;data"]
             for t, d, i, h in self.frames:
